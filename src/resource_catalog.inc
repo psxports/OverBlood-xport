@@ -1,5 +1,4 @@
-/* Generated from the reviewed extraction manifest */
-    {"SLUS_004.64", 23, 788480, 2048},
+/* data resources from the reviewed extraction manifest */
     {"SYSTEM.CNF", 408, 68, 2048},
     {"EFFECT/B1F.VB", 410, 440720, 2048},
     {"EFFECT/B1F.VH", 626, 31264, 2048},
