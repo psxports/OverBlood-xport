@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 #include "psx_gpu.h"
 
 static uint32 draw_conditional_panel(void);
@@ -180,13 +181,13 @@ static void draw_menu_fade(uint32 level)
     uint32 buffer;
     FUNCTION_MARKER(0x8003D3E0, "SLUS_004.64");
     value = level << 3;
-    if (value == 256)
+    if (value >= 256)
         value = 255;
     fade_box.r = (uint8)value;
     fade_box.g = (uint8)value;
     fade_box.b = (uint8)value;
     buffer = menu_buffer;
-    GsSortBoxFillNative(&fade_box, &menu_ot[buffer], 0);
+    hd_box(&fade_box, &menu_ot[buffer], 0);
 }
 
 static void swap_menu_buffers(void)
@@ -194,12 +195,15 @@ static void swap_menu_buffers(void)
     uint32 buffer;
     FUNCTION_MARKER(0x8003D450, "SLUS_004.64");
     DrawSync(0);
-    VSync(2);
     GsSwapDispBuff();
     GsSortClearNative(0, 0, 0, menu_ot[menu_buffer].tag);
     ResetGraph(1);
     buffer = menu_buffer;
     submit_table(&menu_ot[buffer]);
+    gs_publish_display_buffer();
+    hd_finish_scene();
+    present_modal_frame(2);
+    hd_begin_ui();
     buffer = GsGetActiveBuff();
     menu_buffer = buffer;
     set_packet_buffer(frame_packets[buffer]);
@@ -232,7 +236,7 @@ static uint32 fade_panel_out(void)
     fade_box.r = (uint8)color;
     fade_box.g = (uint8)color;
     fade_box.b = (uint8)color;
-    GsSortBoxFillNative(&fade_box, &panel_ot[buffer], 0);
+    hd_box(&fade_box, &panel_ot[buffer], 0);
     timer = panel.timer - 1;
     panel.timer = timer;
     if (timer == 0)
@@ -245,9 +249,9 @@ static void draw_panel_background(void)
     uint32 buffer;
     FUNCTION_MARKER(0x8003A4D8, "SLUS_004.64");
     buffer = scene_buffer;
-    GsSortFastSpriteNative(&background[0], &panel_ot[buffer], 1);
+    hd_fast_sprite(&background[0], &panel_ot[buffer], 1);
     buffer = scene_buffer;
-    GsSortFastSpriteNative(&background[1], &panel_ot[buffer], 1);
+    hd_fast_sprite(&background[1], &panel_ot[buffer], 1);
 }
 
 static uint32 fade_panel_in(void)
@@ -259,7 +263,7 @@ static uint32 fade_panel_in(void)
     fade_box.r = (uint8)color;
     fade_box.g = (uint8)color;
     fade_box.b = (uint8)color;
-    GsSortBoxFillNative(&fade_box, &panel_ot[buffer], 0);
+    hd_box(&fade_box, &panel_ot[buffer], 0);
     timer = panel.timer - 1;
     panel.timer = timer;
     if (timer == 0)
@@ -366,7 +370,7 @@ static uint32 draw_conditional_panel(void)
         return 1;
     for (index = 0; index < 2; ++index)
     {
-        GsSortFastSpriteNative(&menu_spr[index], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[index], &panel_ot[scene_buffer], 0);
     }
     return 0;
 }
@@ -378,7 +382,7 @@ static uint32 draw_split_panel(void)
     resize_split_panel();
     for (index = 0; index < 4; ++index)
     {
-        GsSortFastSpriteNative(&menu_spr[index], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[index], &panel_ot[scene_buffer], 0);
     }
     return 0;
 }
@@ -439,12 +443,12 @@ static void draw_keypad_digits(uint32 enabled)
         {
             do
             {
-                GsSortFastSpriteNative(&menu_spr[index], &panel_ot[scene_buffer], 0);
+                hd_fast_sprite(&menu_spr[index], &panel_ot[scene_buffer], 0);
                 ++index;
             } while (index < 8);
         }
     }
-    GsSortFastSpriteNative(&menu_spr[8], &panel_ot[scene_buffer], 0);
+    hd_fast_sprite(&menu_spr[8], &panel_ot[scene_buffer], 0);
 }
 
 static void draw_switch_exit(void)
@@ -473,21 +477,21 @@ static void draw_switches(uint32 selected)
     FUNCTION_MARKER(0x8003BB34, "SLUS_004.64");
     if (script_save.info[INFO_SWITCH_BASE] == 1)
     {
-        GsSortFastSpriteNative(&menu_spr[1], &panel_ot[scene_buffer], 0);
-        GsSortFastSpriteNative(&menu_spr[4], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[1], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[4], &panel_ot[scene_buffer], 0);
     }
     if (script_save.info[19] == 1)
     {
-        GsSortFastSpriteNative(&menu_spr[2], &panel_ot[scene_buffer], 0);
-        GsSortFastSpriteNative(&menu_spr[5], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[2], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[5], &panel_ot[scene_buffer], 0);
     }
     if (script_save.info[20] == 1)
     {
-        GsSortFastSpriteNative(&menu_spr[3], &panel_ot[scene_buffer], 0);
-        GsSortFastSpriteNative(&menu_spr[6], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[3], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[6], &panel_ot[scene_buffer], 0);
     }
     if (selected != 0)
-        GsSortFastSpriteNative(&menu_spr[0], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[0], &panel_ot[scene_buffer], 0);
 }
 
 static void draw_toggle_exit(void)
@@ -510,14 +514,14 @@ static void draw_toggles(uint32 cursor, uint32 options)
     uint32 index, buffer, table;
     FUNCTION_MARKER(0x8003C18C, "SLUS_004.64");
     if (script_save.info[23] == 1)
-        GsSortFastSpriteNative(&menu_spr[10], &panel_ot[scene_buffer], 0);
+        hd_fast_sprite(&menu_spr[10], &panel_ot[scene_buffer], 0);
     if (cursor != 0)
     {
         table = panel.column;
         buffer = scene_buffer;
         menu_spr[0].x = (sint16)(toggle_pos[table][0] - 160);
         menu_spr[0].y = (sint16)(toggle_pos[table][1] - 120);
-        GsSortFastSpriteNative(&menu_spr[0], &panel_ot[buffer], 0);
+        hd_fast_sprite(&menu_spr[0], &panel_ot[buffer], 0);
     }
     if (options != 0)
     {
@@ -538,14 +542,14 @@ static void draw_toggles(uint32 cursor, uint32 options)
             buffer = scene_buffer;
             menu_spr[1].x = (sint16)(indicator[table][0] - 160);
             menu_spr[1].y = (sint16)(indicator[table][1] - 120);
-            GsSortFastSpriteNative(&menu_spr[1], &panel_ot[buffer], 0);
+            hd_fast_sprite(&menu_spr[1], &panel_ot[buffer], 0);
         }
         for (index = 0; index < 4; ++index)
         {
             if (script_save.info[INFO_SWITCH_BASE + index] != 0)
             {
-                GsSortFastSpriteNative(&menu_spr[2 + index], &panel_ot[scene_buffer], 0);
-                GsSortFastSpriteNative(&menu_spr[6 + index], &panel_ot[scene_buffer], 0);
+                hd_fast_sprite(&menu_spr[2 + index], &panel_ot[scene_buffer], 0);
+                hd_fast_sprite(&menu_spr[6 + index], &panel_ot[scene_buffer], 0);
             }
         }
     }
@@ -1241,13 +1245,13 @@ static uint32 init_title_sprites(void)
     return 240;
 }
 
-static void draw_title_selection(uint32 device, uint32 *counter, uint32 *phase)
+static void draw_title_selection(uint32 device, uint32 *counter, uint32 *phase, sint32 can_continue)
 {
     uint32 value, offset;
     sint32 quotient, remainder;
     FUNCTION_MARKER(0x8003D7F8, "SLUS_004.64");
-    GsSortFastSpriteNative(&background[0], &menu_ot[menu_buffer], 1);
-    GsSortFastSpriteNative(&background[1], &menu_ot[menu_buffer], 1);
+    hd_fast_sprite(&background[0], &menu_ot[menu_buffer], 1);
+    hd_fast_sprite(&background[1], &menu_ot[menu_buffer], 1);
     value = *counter + 1;
     *counter = value;
     if (value == 2)
@@ -1263,8 +1267,16 @@ static void draw_title_selection(uint32 device, uint32 *counter, uint32 *phase)
     menu_spr[offset].u = (uint8)(48 - 24 * (uint32)remainder);
     quotient = (sint32)*phase / 3;
     menu_spr[offset].v = (uint8)(8 * (15 * device + 3 * (uint32)quotient));
-    GsSortFastSpriteNative(&menu_spr[device], &menu_ot[menu_buffer], 0);
-    GsSortFastSpriteNative(&menu_spr[2 + device], &menu_ot[menu_buffer], 0);
+    if (!can_continue)
+    {
+        GsSPRITE disabled = menu_spr[1];
+        disabled.r = 34;
+        disabled.g = 38;
+        disabled.b = 48;
+        hd_fast_sprite(&disabled, &menu_ot[menu_buffer], 0);
+    }
+    hd_fast_sprite(&menu_spr[device], &menu_ot[menu_buffer], 0);
+    hd_fast_sprite(&menu_spr[2 + device], &menu_ot[menu_buffer], 0);
 }
 
 sint32 run_title_menu(void)
@@ -1273,6 +1285,7 @@ sint32 run_title_menu(void)
     uint32 counter, phase, timer, device, level, buttons, confirmed;
     sint32 result;
     FUNCTION_MARKER(0x8003D5BC, "SLUS_004.64");
+    sint32 can_continue = has_valid_save();
     init_menu_ot();
     timer = 0;
     device = 0;
@@ -1284,20 +1297,21 @@ sint32 run_title_menu(void)
     phase = 0;
     counter = 0;
     clear_menu_ot();
+    hd_begin_ui();
     level = 32;
     do
     {
         --level;
         swap_menu_buffers();
         draw_menu_fade(level);
-        draw_title_selection(device, &counter, &phase);
+        draw_title_selection(device, &counter, &phase, can_continue);
     } while (level != 0);
     for (;;)
     {
         confirmed = 0;
         swap_menu_buffers();
         poll_title_codes();
-        draw_title_selection(device, &counter, &phase);
+        draw_title_selection(device, &counter, &phase, can_continue);
         buttons = PadRead(0);
         if ((buttons & 0x1000) != 0)
         {
@@ -1313,7 +1327,7 @@ sint32 run_title_menu(void)
         {
             if ((sint32)timer >= 301)
                 timer = 300;
-            if (device == 0)
+            if (can_continue && device == 0)
             {
                 play_sound(4);
                 device = 1;
@@ -1359,7 +1373,7 @@ sint32 run_title_menu(void)
     {
         swap_menu_buffers();
         draw_menu_fade(level);
-        draw_title_selection(device, &counter, &phase);
+        draw_title_selection(device, &counter, &phase, can_continue);
     }
     return result;
 }
@@ -1402,7 +1416,7 @@ static sint32 upload_panel_region(const uint8 *tim, uint32 size, uint32 position
     rectangle.y = (sint16)(position >> 16);
     rectangle.w = (sint16)dimensions;
     rectangle.h = (sint16)(dimensions >> 16);
-    VSync(2);
+    present_modal_frame(2);
     DrawSync(0);
     ResetGraph(1);
     if (size < 8 || !gpu_decode_tim_body(tim + 4, size - 4, &image))
@@ -1422,8 +1436,8 @@ static uint32 load_image_header(const char *path, uint8 *destination)
     FUNCTION_MARKER(0x8003CCAC, "SLUS_004.64");
     DrawSync(0);
     SetDispMask(1);
-    set_res_callback(0);
-    return load_named_resource_slice(path, destination, 0, 0x4000, RES_NAMED);
+    disable_loading_sprite();
+    return load_named_resource_slice(path, destination, 0, 0x4000);
 }
 
 static uint32 load_image_region(const char *path, uint8 *destination, uint32 offset, uint32 length, uint32 enabled, uint32 rect_xy, uint32 rect_wh)
@@ -1431,12 +1445,12 @@ static uint32 load_image_region(const char *path, uint8 *destination, uint32 off
     FUNCTION_MARKER(0x8003CDD4, "SLUS_004.64");
     if (enabled != 1)
         return 1;
-    if (offset > 0x7FFFFFFF || length > 0x7FFFFFFF - offset || length > sizeof(resource_staging) - 2048 - offset % 2048)
+    if (offset > 0x7FFFFFFF || length > 0x7FFFFFFF - offset || length > sizeof(resource_staging))
         abort();
     DrawSync(0);
     SetDispMask(1);
-    set_res_callback(0);
-    load_named_resource_slice(path, destination, offset, length, RES_NAMED);
+    disable_loading_sprite();
+    load_named_resource_slice(path, destination, offset, length);
     return upload_panel_region(destination, length, rect_xy, rect_wh);
 }
 
@@ -1553,7 +1567,7 @@ sint32 start_panel(uint32 resource, uint32 duration, uint32 dismissible)
     rectangle.h = 480;
     ClearImage(&rectangle, 0, 0, 0);
     reset_graph_after_sync();
-    set_res_callback(0);
+    disable_loading_sprite();
     result = open_panel(resource, duration, dismissible);
     panel_restore = 0;
     return result;

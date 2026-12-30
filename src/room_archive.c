@@ -13,12 +13,7 @@ typedef struct ROOM_ENTRY
 
 _Static_assert(sizeof(ROOM_ENTRY) == 40, "ROM directory entry");
 
-enum
-{
-    ROOM_WINDOW = 0x3DB88
-};
-
-static uint8 room_stream[0x3FB88];
+static uint8 room_stream[512 * 1024];
 
 static uint32 classify_room_entry(const uint8 *filename)
 {
@@ -41,45 +36,23 @@ static uint32 classify_room_entry(const uint8 *filename)
 
 static uint32 load_room_archive(uint32 resource, uint32 skip_models, uint32 skip_images, uint32 skip_script, uint32 skip_world, uint32 skip_mac, uint32 skip_tod, uint32 preserve_allocations)
 {
-    char path[264], *digits;
-    uint8 parts[4];
-    sint32 identifier = resource;
+    char path[64];
     sint32 count;
-    const CdlFILE *location;
     ROOM_ENTRY entry;
-    uint8 *data_base;
     const uint8 *member;
-    uint32 index, result, capacity, next_offset, window_offset;
-    uint32 file_offset, buffered, discarded, chunk;
-    uint32 data, value;
+    uint32 index, result, next_offset, size, value;
     PSX_RECT rectangle;
     FUNCTION_MARKER(0x80022AB0, "SLUS_004.64");
     XASSERT(resource < ROOM_FILE_COUNT);
-    strcpy(path, room_patterns[identifier / 20]);
-    digits = strchr(path, '?');
-    parts[0] = (uint8)(identifier / 1000);
-    parts[1] = (uint8)(identifier % 1000 / 100);
-    parts[2] = (uint8)(identifier % 100 / 10);
-    parts[3] = (uint8)(identifier % 100 % 10);
-    for (index = 0; index < 4; ++index)
+    snprintf(path, sizeof(path), "ROM/ROM%03u/R%04u.ROM", resource / 20 * 20, resource);
+    disable_loading_sprite();
+    if (room_fade == 0)
     {
-        digits[index] = (char)(parts[index] + 48);
-    }
-    if (RES_INDEXED == 0)
-    {
-        set_res_callback(0);
-        if (script_save.info[INFO_ROOM] != 0 && room_fade != 0)
-            fade_scene_out(2);
-    }
-    else if (room_fade == 0)
-    {
-        set_res_callback(0);
         DrawSync(0);
         reset_graph_after_sync();
     }
     else
     {
-        set_res_callback(poll_transition);
         if (script_save.info[INFO_ROOM] != 0)
         {
             draw_scene();
@@ -89,20 +62,23 @@ static uint32 load_room_archive(uint32 resource, uint32 skip_models, uint32 skip
         }
         start_transition(128, 0, 2);
     }
-    reset_graph_after_sync();
-    location = &room_files[resource];
-    result = load_resource_slice_native(path, room_stream, 0, ROOM_WINDOW, RES_INDEXED, location);
-    set_res_callback(0);
-    VSync(0);
+    size = load_resource_file(path, room_stream, sizeof(room_stream));
+    if (room_fade)
+    {
+        while (poll_transition())
+        {
+        }
+    }
+    psx_native_poll_events();
     setRECT(&rectangle, 0, 0, 320, 480);
     ClearImage(&rectangle, 0, 0, 0);
     DrawSync(0);
     if (skip_world == 0)
         reset_room_animations();
-    if (result == 0)
-        return 0;
+    if (size < 4 + 2 * sizeof(entry))
+        abort();
     memcpy(&count, room_stream, sizeof(count));
-    if (count < 1 || (uint32)count > (ROOM_WINDOW - 4) / sizeof(entry) - 1)
+    if (count < 1 || (uint32)count > (size - 4) / sizeof(entry) - 1)
         abort();
     memcpy(&entry, room_stream + 4, sizeof(entry));
     if (preserve_allocations == 0)
@@ -114,41 +90,15 @@ static uint32 load_room_archive(uint32 resource, uint32 skip_models, uint32 skip
             scripts.loaded[scripts.loading] = 0;
         }
     }
-    if (entry.offset < 4 + (count + 1) * sizeof(entry) || entry.offset >= ROOM_WINDOW)
+    if (entry.offset < 4 + (count + 1) * sizeof(entry) || entry.offset >= size)
         abort();
-    file_offset = ROOM_WINDOW;
-    discarded = 0;
-    buffered = 0;
-    capacity = ROOM_WINDOW - entry.offset;
-    data_base = room_stream + entry.offset;
     for (index = 0; index < (uint32)count; ++index)
     {
         memcpy(&entry, room_stream + 4 + index * sizeof(entry), sizeof(entry));
         memcpy(&next_offset, room_stream + 4 + (index + 1) * sizeof(entry) + 32, sizeof(next_offset));
-        chunk = next_offset - entry.offset;
-        if (chunk > capacity || entry.size > chunk)
+        if (entry.offset > size || entry.size > size - entry.offset || next_offset < entry.offset + entry.size)
             abort();
-        if (buffered + chunk < capacity)
-            buffered += chunk;
-        else
-        {
-            memmove(data_base, data_base + buffered, capacity - buffered);
-            window_offset = ROOM_WINDOW - buffered;
-            discarded += buffered;
-            if ((window_offset & 3) != 0)
-            {
-                resource_load_error("Not 4 byte");
-                wait_cross_press();
-            }
-            DrawSync(0);
-            load_resource_slice_native(path, room_stream + window_offset, file_offset, buffered, RES_INDEXED, location);
-            file_offset += buffered;
-            buffered = chunk;
-        }
-        data = entry.offset - discarded;
-        if (data > ROOM_WINDOW || entry.size > ROOM_WINDOW - data)
-            abort();
-        member = room_stream + data;
+        member = room_stream + entry.offset;
         result = classify_room_entry(entry.name);
         switch (result)
         {
@@ -209,7 +159,8 @@ static uint32 load_room_archive(uint32 resource, uint32 skip_models, uint32 skip
     {
         finish_room_animations();
     }
-    set_res_callback(0);
+    disable_loading_sprite();
+    init_frame_clock();
     return 1;
 }
 

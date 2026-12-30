@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 uint32 scene_faded;
 
@@ -156,10 +157,10 @@ static void sort_transition_tiles(sint32 value)
     {
         tile0 = &transition_tiles[offset];
         buffer = transition.buffer;
-        GsSortFastSpriteNative(tile0, &transition_ot[buffer], 1);
+        hd_fast_sprite(tile0, &transition_ot[buffer], 1);
         tile1 = &transition_tiles[2 + offset];
         buffer = transition.buffer;
-        GsSortFastSpriteNative(tile1, &transition_ot[buffer], 1);
+        hd_fast_sprite(tile1, &transition_ot[buffer], 1);
         tint_transition_tile(value, tile0);
         tint_transition_tile(value, tile1);
     }
@@ -173,6 +174,7 @@ static void draw_transition(void)
     begin_transition_frame();
     transition.level += transition.step;
     clamp_transition();
+    hd_fade(transition.level);
     sort_transition_tiles((sint32)transition.level);
     ResetGraph(1);
     buffer = transition.buffer;
@@ -186,7 +188,7 @@ uint32 poll_transition(void)
     if ((sint32)transition.mode == 1)
     {
         draw_transition();
-        VSync(0);
+        present_modal_frame(1);
     }
     else if ((sint32)transition.mode == 2)
     {
@@ -198,7 +200,7 @@ uint32 poll_transition(void)
         ResetGraph(1);
         buffer = transition.buffer;
         submit_table(&transition_ot[buffer]);
-        VSync(0);
+        present_modal_frame(1);
     }
     return transition.mode;
 }
@@ -250,7 +252,7 @@ void start_transition(uint32 start, uint32 end, uint32 mode)
 {
     uint32 index, step;
     FUNCTION_MARKER(0x80040F0C, "SLUS_004.64");
-    VSync(0);
+    present_modal_frame(1);
     for (index = 0; index < 2; ++index)
     {
         bind_table(&transition_ot[index], transition_tags[index], 4, 0, 0);
@@ -294,7 +296,7 @@ void start_transition(uint32 start, uint32 end, uint32 mode)
         transition.height = 240;
         transition.mode = 3;
     }
-    VSync(0);
+    present_modal_frame(1);
 }
 
 static void draw_flat_box(GsNativeOT *ordering_table, uint32 red, uint32 green, uint32 blue, uint32 x, uint32 y, uint32 width, uint32 height, uint32 priority)
@@ -305,7 +307,7 @@ static void draw_flat_box(GsNativeOT *ordering_table, uint32 red, uint32 green, 
     box[1] = (uint16)x | (uint32)(uint16)y << 16;
     box[2] = (uint16)width | (uint32)(uint16)height << 16;
     box[3] = (uint8)red | (uint32)(uint8)green << 8 | (uint32)(uint8)blue << 16;
-    GsSortBoxFillNative(box, ordering_table, priority);
+    hd_box(box, ordering_table, priority);
 }
 
 static void draw_overlay_box(GsNativeOT *ordering_table, uint32 attribute, uint32 red, uint32 green, uint32 blue, uint32 x, uint32 y, uint32 width, uint32 height, uint32 priority)
@@ -316,7 +318,7 @@ static void draw_overlay_box(GsNativeOT *ordering_table, uint32 attribute, uint3
     box[1] = (uint16)x | (uint32)(uint16)y << 16;
     box[2] = (uint16)width | (uint32)(uint16)height << 16;
     box[3] = (uint8)red | (uint32)(uint8)green << 8 | (uint32)(uint8)blue << 16;
-    GsSortBoxFillNative(box, ordering_table, priority);
+    hd_box(box, ordering_table, priority);
 }
 
 static void draw_health_bar(GsNativeOT *ordering_table)
@@ -438,7 +440,8 @@ void set_health_bar(uint32 enabled, uint32 value, uint32 duration)
 void sort_model(const MODEL *model, const GsNativeOT *ot, uint32 shift)
 {
     FUNCTION_MARKER(0x8004B4F0, "SLUS_004.64");
-    gs_sort_object4_native(model->flags, &model->mesh, ot, shift);
+    if (!hd_selected() || frame_clock.paused)
+        gs_sort_object4_native(model->flags, &model->mesh, ot, shift);
 }
 
 static void draw_model(MODEL *model, GsNativeOT *ot, uint32 shift)
@@ -535,15 +538,18 @@ static void draw_room_models(uint32 current, GsNativeOT *ot)
         model->flags &= 0xFFFFF1FF;
         if (world.objects[index].draw_mode && room_subdivision)
             model->flags |= 0x400;
+        hd_capture(HD_ROOM, index, model);
         draw_model(model, ot, 4);
     }
 }
 
 void draw_scene(void)
 {
-    uint32 buffer, group, index, mode, result;
+    uint32 buffer, group, index, mode;
     GsNativeOT *table;
     FUNCTION_MARKER(0x80013394, "SLUS_004.64");
+    hd_begin_scene();
+    gpu_frame_begin();
     GsSetRefView2Native(&scene_view);
     buffer = GsGetActiveBuff();
     scene_buffer = buffer;
@@ -584,6 +590,7 @@ void draw_scene(void)
             if (model->id != 0xFFFFFFFF && model->mesh.primitives && (sint32)model->flags >= 0)
             {
                 model->flags &= 0xFFFFF1FF;
+                hd_capture(HD_ACTOR + group - 1, index, model);
                 draw_model(model, &scene_ot[scene_buffer], 4);
             }
         }
@@ -603,7 +610,10 @@ void draw_scene(void)
             model->coord.coord.t[1] = 0;
             model->coord.coord.t[2] = 0;
             if (model->id != 0xFFFFFFFF && model->mesh.primitives)
+            {
+                hd_capture(HD_ACTOR + group - 1, 35, model);
                 draw_model(model, &scene_ot[scene_buffer], 4);
+            }
         }
     }
     if ((sint32)script_save.info[10] > 0 && (sint32)script_save.info[9] > 0)
@@ -622,7 +632,10 @@ void draw_scene(void)
         shadow->scale.vz = shadow->scale.vx;
         update_model_matrix(shadow);
         if (shadow->id != 0xFFFFFFFF && shadow->mesh.primitives)
+        {
+            hd_capture(HD_SHADOW + group - 1, 0, shadow);
             draw_model(shadow, &panel_ot[scene_buffer], 6);
+        }
     }
     for (index = 0; index < 32; ++index)
     {
@@ -643,7 +656,10 @@ void draw_scene(void)
         model->coord.super = effect->parent ? &scene_models[effect->parent].coord : NULL;
         rotate_effect(model, effect);
         if (model->id != 0xFFFFFFFF && model->mesh.primitives)
+        {
+            hd_capture(HD_EFFECT + index, 0, model);
             draw_model(model, &scene_ot[scene_buffer], 4);
+        }
     }
     draw_room_models(1, &room_ot[scene_buffer]);
     draw_room_models(0, &scene_ot[scene_buffer]);
@@ -655,7 +671,7 @@ overlays:
         interface_sprites[18].y = 0;
         table = mode == 0 ? scene_ot : inventory_ot;
         buffer = scene_buffer;
-        GsSortSpriteNative(&interface_sprites[18], &table[buffer], 0);
+        hd_sprite(&interface_sprites[18], &table[buffer], 0);
     }
     mode = inventory.mode;
     if (mode == 2)
@@ -714,20 +730,19 @@ overlays:
         table = GsSortOtNative(&panel_ot[buffer], &room_ot[buffer]);
     }
     DrawSync(0);
-    if (frame_clock.single_step != 0)
-    {
-        VSync(2);
-        result = 1;
-    }
-    else
-        result = wait_frame_steps();
-    frame_clock.steps = result;
     ResetGraph(1);
     GsSwapDispBuff();
     GsSortClearNative(0, 0, 0, table->tag);
     submit_table(table);
     if (game.debug_mode != 0)
         draw_debug_page();
+    if (frame_clock.paused)
+        hd_freeze(table);
+    if (!hd_selected())
+        gs_publish_display_buffer();
+    hd_finish_scene();
+    gpu_frame_end();
+    schedule_scene_frame();
 }
 
 void define_display_buffers(uint32 x0, uint32 y0, uint32 x1, uint32 y1)
@@ -766,7 +781,7 @@ void fade_scene_in(uint32 mode)
 {
     PSX_RECT rectangle;
     FUNCTION_MARKER(0x800288F4, "SLUS_004.64");
-    VSync(0);
+    present_modal_frame(1);
     rectangle.x = 0;
     rectangle.y = 0;
     rectangle.w = 320;
@@ -851,6 +866,6 @@ sint32 reset_graph_after_sync(void)
 {
     FUNCTION_MARKER(0x8001EFF8, "SLUS_004.64");
     DrawSync(0);
-    VSync(4);
+    psx_native_poll_events();
     return ResetGraph(1);
 }

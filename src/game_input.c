@@ -232,7 +232,7 @@ uint32 poll_title_codes(void)
             {
                 play_sound(39);
                 show_debug_banner();
-                VSync(120);
+                present_modal_frame(120);
                 clear_framebuffers();
                 debug_code.pos = 0;
                 debug_code.prev = next;
@@ -278,17 +278,18 @@ void handle_pause(void)
     {
         frame_clock.paused = 1;
         draw_scene();
-        draw_scene();
     }
     if (!frame_clock.paused)
         return;
     begin_pause();
+    present_modal_frame(1);
     input = poll_pad();
     pad_buttons = input;
     if (!(input & 0x800))
         goto wait_press;
     do
     {
+        present_modal_frame(1);
         input = poll_pad();
         state = game.exit_code;
         pad_buttons = input;
@@ -298,6 +299,7 @@ void handle_pause(void)
 wait_press:
     for (;;)
     {
+        present_modal_frame(1);
         input = poll_pad();
         state = game.exit_code;
         pad_buttons = input;
@@ -307,6 +309,7 @@ wait_press:
         {
             do
             {
+                present_modal_frame(1);
                 input = poll_pad();
                 pad_buttons = input;
             } while (input & 2);
@@ -322,6 +325,7 @@ wait_press:
 wait_release:
     do
     {
+        present_modal_frame(1);
         input = poll_pad();
         state = game.exit_code;
         pad_buttons = input;

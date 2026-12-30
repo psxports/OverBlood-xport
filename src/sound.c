@@ -503,20 +503,20 @@ void load_sound_bank(uint32 mode)
     if (sound_bank != -1)
     {
         stop_all_sounds();
-        VSync(0);
+        psx_native_poll_events();
         close_sound_bank(sound_bank);
     }
     staging = (uint8 *)resource_staging;
-    bytes = load_resource_file(vab_headers[mode], staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file(vab_headers[mode], staging, sizeof(resource_staging));
     if (bytes > sizeof(vab_header))
         abort();
     memcpy(vab_header, staging, bytes);
-    bytes = load_resource_file(sequence_files[mode], staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file(sequence_files[mode], staging, sizeof(resource_staging));
     if (bytes > sizeof(sequence_archive))
         abort();
     memcpy(sequence_archive, staging, bytes);
     count = validate_sequence_archive(bytes);
-    bytes = load_resource_file(vab_bodies[mode], staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file(vab_bodies[mode], staging, sizeof(resource_staging));
     sound_bank = (sint16)transfer_sound_bank((uint8 *)vab_header, staging);
     init_sound_slots(count);
     ResetCallback();
@@ -680,10 +680,13 @@ static uint32 transfer_sound_bank(uint8 *header, uint8 *body)
     sint16 bank, result;
     FUNCTION_MARKER(0x800391A0, "SLUS_004.64");
     bank = (sint16)select_vab_header(header, -1);
+    if (bank < 0)
+        abort();
+    // native transfer completes synchronously even when the upload fails
     result = SsVabTransBody(body, bank);
-    while (SsVabTransCompleted(0) != 1)
-    {
-    }
+    spu_sequence_vm_transfer_mode(0);
+    if (result < 0)
+        abort();
     return result;
 }
 
@@ -742,7 +745,6 @@ void init_sound(void)
     SsInitHot();
     SsSetTickMode(0x1000);
     SpuInitMalloc(64, (char *)spu_heap_records);
-    spu_sequence_start_timer(1);
     setup_reverb();
 }
 

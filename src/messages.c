@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 static uint8 room_messages[2939];
 static uint32 message_size;
@@ -913,8 +914,8 @@ void draw_dialogue(GsNativeOT *ordering_table)
             dialogue[1].x = -64;
             dialogue[1].y = 90;
         }
-        GsSortSpriteNative(&dialogue[0], ordering_table, 0);
-        GsSortSpriteNative(&dialogue[1], ordering_table, 0);
+        hd_sprite(&dialogue[0], ordering_table, 0);
+        hd_sprite(&dialogue[1], ordering_table, 0);
     }
     messages.remaining -= 1;
 }

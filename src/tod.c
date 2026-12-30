@@ -88,7 +88,7 @@ static uint32 load_tod_bank(uint32 resource, uint8 *archive, uint32 capacity)
     digits[0] = '0';
     digits[1] = (char)('0' + resource / 10);
     digits[2] = (char)('0' + resource % 10);
-    bytes = load_resource_file(path, archive, capacity, RES_NAMED);
+    bytes = load_resource_file(path, archive, capacity);
     if (bytes == 0)
     {
         resource_load_error("Tod File Load Error");
@@ -135,9 +135,9 @@ void change_animation_bank(uint32 resource)
 
 static void read_guest_bank(uint32 resource)
 {
-    set_res_callback(0);
+    disable_loading_sprite();
     guest_end = 4 + load_tod_bank(resource, guest_bank + 4, sizeof(guest_bank) - 4);
-    set_res_callback(0);
+    disable_loading_sprite();
 }
 
 void select_guest_animations(sint32 resource)

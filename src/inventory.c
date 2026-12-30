@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 typedef struct ITEM_MODEL
 {
@@ -523,7 +524,7 @@ uint32 draw_pulsing_box(GsNativeOT *ordering_table, uint32 x, uint32 y, uint32 w
     box[1] = x & 0xFFFF | (y & 0xFFFF) << 16;
     box[2] = width & 0xFFFF | (height & 0xFFFF) << 16;
     box[3] = color | color << 16;
-    GsSortBoxFillNative(box, ordering_table, priority);
+    hd_box(box, ordering_table, priority);
     direction = pulse_step;
     value = pulse + (direction << 3);
     pulse = value;
@@ -587,6 +588,7 @@ static void draw_item_mesh(MODEL *model)
     GsGetLsNative(&model->coord, &screen);
     SetRotMatrix(&screen);
     SetTransMatrix(&screen);
+    hd_capture(HD_ITEM + (model == &effect_models[8]), 0, model);
     sort_model(model, &inventory_ot[scene_buffer], 5);
 }
 
@@ -655,7 +657,7 @@ void draw_pickup(void)
                 inventory.ready = 1;
             }
         }
-        GsSortSpriteNative(&item_lines[index], &inventory_ot[scene_buffer], 0);
+        hd_sprite(&item_lines[index], &inventory_ot[scene_buffer], 0);
     }
 }
 
@@ -680,7 +682,7 @@ void draw_inventory(void)
         item_lines[index].x = (sint16)value;
         if ((sint16)value >= -129)
             item_lines[index].x = -130;
-        GsSortSpriteNative(&item_lines[index], &inventory_ot[scene_buffer], 0);
+        hd_sprite(&item_lines[index], &inventory_ot[scene_buffer], 0);
     }
     for (index = 0; index < 4; ++index)
     {
@@ -692,7 +694,7 @@ void draw_inventory(void)
     }
     for (index = 0; index < 4; ++index)
     {
-        GsSortSpriteNative(&item_options[index], &inventory_ot[scene_buffer], 0);
+        hd_sprite(&item_options[index], &inventory_ot[scene_buffer], 0);
     }
 }
 
@@ -751,7 +753,7 @@ void draw_item_prompt(void)
                 inventory.ready = 1;
             }
         }
-        GsSortSpriteNative(&item_lines[index], &inventory_ot[scene_buffer], 0);
+        hd_sprite(&item_lines[index], &inventory_ot[scene_buffer], 0);
     }
 }
 

@@ -172,7 +172,7 @@ static uint32 restore_saved_game(void)
     restore_interface_textures();
     if (select_floor_audio(progress.sound_bank) == 0)
         load_base_animations();
-    clear_res_callback();
+    disable_loading_sprite();
     world.current_floor = progress.floor;
     apply_room_lighting();
     actor = script_save.info[INFO_ACTOR];
@@ -187,7 +187,7 @@ static uint32 restore_saved_game(void)
     room_fade = 1;
     script_save.info[INFO_ACTOR] = actor;
     script_save.info[INFO_PARTNER] = partner;
-    set_res_callback(0);
+    disable_loading_sprite();
     restore_model_banks();
     reset_actor_actions();
     reset_action_queues();
@@ -231,7 +231,7 @@ static uint32 restore_saved_game(void)
     select_room_camera();
     refresh_camera();
     frame_clock.saved_ticks = progress.elapsed_ticks;
-    result = VSync(-1);
+    result = (uint32)xport_frame();
     frame_clock.start_tick = result;
     game.restoring_save = 0;
     return result;
@@ -240,23 +240,17 @@ static uint32 restore_saved_game(void)
 void load_debug_save(sint32 identifier)
 {
     char path[64];
-    uint8 filename[256];
-    CdlFILE file;
-    uint32 location;
-    uint32 sectors[3 * 2048 / sizeof(uint32)];
+    uint32 data[3 * 2048 / sizeof(uint32)] = {0};
+    size_t bytes;
     FUNCTION_MARKER(0x800190EC, "SLUS_004.64");
-    snprintf(path, sizeof(path), "FILE\\DATA%03d.DAT", identifier);
-    format_resource_name(filename, path, RES_NAMED);
-    if (!find_extracted_resource(&file, (const char *)filename) || file.size > sizeof(sectors) || file.size < SAVE_DATA_WORDS * sizeof(uint32))
+    snprintf(path, sizeof(path), "DATA/FILE/DATA%03d.DAT", identifier);
+    if (!xport_file_size(path, &bytes) || bytes > sizeof(data) || !xport_file_read(path, data, sizeof(data), &bytes) || bytes < SAVE_DATA_WORDS * sizeof(uint32))
         return;
     stop_xa_track();
-    set_res_callback(0);
+    disable_loading_sprite();
     reset_graph_after_sync();
-    memcpy(&location, &file.pos, sizeof(location));
-    if (!read_resource_blocks(location, sectors, 3))
-        abort();
     reset_game_state();
-    decode_save(sectors);
+    decode_save(data);
     restore_saved_game();
     restore_xa_track(progress.music);
 }
@@ -279,12 +273,20 @@ void write_debug_save(sint32 identifier)
         wait_cross_press();
         return;
     }
-    snprintf(path, sizeof(path), "i:\\pax\\ob\\file\\DATA%03d.DAT", identifier);
+    snprintf(path, sizeof(path), "DATA/FILE/DATA%03d.DAT", identifier);
     music = xa_track();
     progress.music = music;
     stop_xa_track();
     pack_save_game(payload);
-    write_host_file(path, (uint8 *)payload, sizeof(payload));
+    FILE *file = xport_fopen(path, "wb");
+    if (file)
+    {
+        size_t written = fwrite(payload, 1, sizeof(payload), file);
+        if (fclose(file) || written != sizeof(payload))
+            resource_load_error("Save write error");
+    }
+    else
+        resource_load_error("Save open error");
     reload_guest_animations();
     restore_xa_track(music);
 }
@@ -313,7 +315,7 @@ void save_game(void)
     music = xa_track();
     progress.music = music;
     stop_xa_track();
-    VSync(2);
+    present_modal_frame(2);
     pack_save_game(payload);
     reset_graph_after_sync();
     play_sound(xport_save(payload, sizeof(payload)) == 1 ? 11 : 2);
@@ -331,19 +333,31 @@ void save_game(void)
     }
 }
 
+static sint32 read_save(uint32 *payload)
+{
+    const sint32 size = (SAVE_DATA_WORDS + 1) * sizeof(*payload);
+    return xport_load(payload, size) == size && payload[0] == SAVE_VERSION && verify_save_checksum(payload);
+}
+
+sint32 has_valid_save(void)
+{
+    uint32 payload[SAVE_DATA_WORDS + 1];
+    return read_save(payload);
+}
+
 sint32 load_game(void)
 {
     uint32 payload[SAVE_DATA_WORDS + 1];
     FUNCTION_MARKER(0x80018C40, "SLUS_004.64");
-    set_res_callback(0);
-    if (xport_load(payload, sizeof(payload)) != (sint32)sizeof(payload) || payload[0] != SAVE_VERSION || !verify_save_checksum(payload))
+    disable_loading_sprite();
+    if (!read_save(payload))
     {
         play_sound(2);
         return 0;
     }
     decode_save(payload);
     play_sound(11);
-    set_res_callback(0);
+    disable_loading_sprite();
     reset_game_state();
     decode_save(payload);
     restore_saved_game();

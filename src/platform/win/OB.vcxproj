@@ -106,6 +106,8 @@
     <ClCompile Include="..\..\controls.c" />
     <ClCompile Include="..\..\battle.c" />
     <ClCompile Include="..\..\movement.c" />
+    <ClCompile Include="..\..\hd.c" />
+    <ClInclude Include="..\..\hd.h" />
     <ClCompile Include="..\..\render.c" />
     <ClCompile Include="..\..\models.c" />
     <ClCompile Include="..\..\messages.c" />

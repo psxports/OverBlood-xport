@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 static const char *const base_models[] = {
     "Tmd\\CUBE.TMD",
@@ -58,7 +59,7 @@ static uint32 draw_memory_error(void)
 {
     FUNCTION_MARKER(0x80035F6C, "SLUS_004.64");
     FntFlush(-1);
-    VSync(0);
+    present_modal_frame(1);
     ResetGraph(1);
     return GsSwapDispBuff();
 }
@@ -146,7 +147,8 @@ static void load_base_models(const char *path, uint32 bank)
     sint32 bytes;
     uint32 count, index;
     FUNCTION_MARKER(0x8001EC00, "SLUS_004.64");
-    bytes = load_resource_file(path, data, sizeof(files->base[bank]), RES_NAMED);
+    hd_release();
+    bytes = load_resource_file(path, data, sizeof(files->base[bank]));
     if (!bytes)
         return;
     if (bytes < 0)
@@ -165,7 +167,8 @@ static void load_model_bank(uint32 bank, const char *path)
     sint32 bytes;
     uint32 count, index;
     FUNCTION_MARKER(0x8001ED6C, "SLUS_004.64");
-    bytes = load_resource_file(path, data, sizeof(files->effects[bank]), RES_NAMED);
+    hd_release();
+    bytes = load_resource_file(path, data, sizeof(files->effects[bank]));
     if (!bytes)
         return;
     if (bytes < 0)
@@ -184,6 +187,7 @@ void load_room_models(const uint8 *source, uint32 bytes)
     FUNCTION_MARKER(0x8001EA94, "SLUS_004.64");
     if (bytes > sizeof(files->room))
         abort();
+    hd_release();
     memcpy(data, source, bytes);
     room_bytes = bytes;
     if (!bytes)
@@ -218,12 +222,13 @@ void load_actor_model(uint32 bank, uint32 value)
         return;
     reset_graph_after_sync();
     stop_xa_track();
-    bytes = load_resource_file(actor_paths[selected], (uint8 *)resource_staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file(actor_paths[selected], (uint8 *)resource_staging, sizeof(resource_staging));
     if (bytes <= 0)
         return;
     if ((uint32)bytes > sizeof(files->actor[0]))
         abort();
     data = (uint8 *)files->actor[bank - 1];
+    hd_release();
     memcpy(data, resource_staging, bytes);
     count = begin_model_bank(group, model_count(data, bytes, 35));
     for (index = 0; index < count; ++index)

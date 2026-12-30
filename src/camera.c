@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 static void set_scene_clip(sint32 distance);
 static uint32 apply_camera_shake(void);
@@ -120,6 +121,10 @@ uint32 select_room_camera(void)
     } while (room_cameras[index].active != 0xFFFFFFFF);
     if (chosen == -1)
         return 0xFFFFFFFF;
+    static sint32 last_camera = -1;
+    if (chosen != last_camera)
+        hd_reset();
+    last_camera = chosen;
     return apply_camera(chosen, room_cameras[chosen].follow_actor);
 }
 
@@ -170,6 +175,8 @@ uint32 start_camera_move(uint32 camera, uint32 mode, uint32 parameter, uint32 du
         return 0;
     progress.camera_mode = 3;
     motion.mode = mode;
+    if (motion.selected != camera)
+        hd_reset();
     motion.selected = camera;
     motion.duration = duration;
     motion.follow_actor = parameter;

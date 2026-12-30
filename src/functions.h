@@ -444,16 +444,6 @@ enum
     ROOM_FILE_COUNT = 8 * 20
 };
 
-extern const char *const room_patterns[8];
-extern CdlFILE room_files[ROOM_FILE_COUNT];
-
-enum
-{
-    RES_HOST,
-    RES_NAMED,
-    RES_INDEXED
-};
-
 typedef struct GAME_FLOW
 {
     uint32 debug_mode;
@@ -467,9 +457,7 @@ typedef struct GAME_FLOW
 
 typedef struct FRAME_CLOCK
 {
-    uint32 steps;
     uint32 tick;
-    uint32 prev_tick;
     uint32 start_tick;
     uint32 saved_ticks;
     uint32 paused;
@@ -491,7 +479,6 @@ extern const uint32 media_enabled;
 
 /* audio stream */
 void tick_audio_vsync(void);
-void index_xa_files(void);
 uint32 stop_xa_track(void);
 void play_xa_music(sint32 value, uint32 mode);
 void play_voice(sint32 value, uint32 mode);
@@ -605,7 +592,8 @@ void set_countdown(uint32 mode, uint32 seconds);
 void begin_pause(void);
 void end_pause(void);
 void advance_pause_clock(void);
-sint32 wait_frame_steps(void);
+void schedule_scene_frame(void);
+void present_modal_frame(uint32 fields);
 uint32 countdown_seconds(void);
 
 /* inventory */
@@ -746,21 +734,11 @@ sint32 reset_graph_after_sync(void);
 /* resources */
 void resource_load_error(const char *message);
 void uppercase_resource_name(uint8 *destination, const uint8 *source, sint32 length);
-void set_res_callback(uint32 (*callback)(void));
-sint32 load_resource_file(const char *path, uint8 *destination, uint32 capacity, sint32 source_mode);
-uint32 index_room_files(void);
-void clear_res_callback(void);
-void format_resource_name(uint8 *destination, const char *name, uint32 mode);
-CdlFILE *lookup_res_file(const char *filename, CdlFILE *location);
-uint32 load_named_resource_slice(const char *path, uint8 *destination, uint32 offset, uint32 length, uint32 source_mode);
-uint32 read_multi_sector_slice(uint32 location, uint8 *destination, uint32 first_sector, uint32 last_sector, uint32 offset, uint32 final_bytes);
-sint32 read_host_stream(const char *path, uint8 *destination);
-uint32 write_host_file(const char *path, uint8 *source, uint32 length);
-sint32 read_resource_blocks(uint32 location, void *destination, uint32 count);
-sint32 mount_resource_source(void);
+void disable_loading_sprite(void);
+void draw_loading_spr(void);
+sint32 load_resource_file(const char *path, uint8 *destination, uint32 capacity);
+uint32 load_named_resource_slice(const char *path, uint8 *destination, uint32 offset, uint32 length);
 sint32 bind_krom_font(void);
-CdlFILE *find_extracted_resource(CdlFILE *result, const char *filename);
-uint32 load_resource_slice_native(const char *path, uint8 *destination, uint32 offset, uint32 length, uint32 source_mode, const CdlFILE *file_location);
 
 /* room animation */
 uint32 animation_state(uint32 index);
@@ -780,6 +758,7 @@ void load_script_room(uint32 selector, uint32 room, uint32 parameter);
 uint32 reload_room_textures(void);
 
 /* save */
+sint32 has_valid_save(void);
 sint32 load_game(void);
 void write_debug_save(sint32 identifier);
 void load_debug_save(sint32 identifier);

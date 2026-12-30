@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 static void advance_script_frame(uint32 mode);
 static void advance_scene(uint32 count);
@@ -11,8 +12,6 @@ static void step_billboards(uint32 count);
 static void step_actor_modes(sint32 count);
 static void step_player_input(sint32 count);
 static void play_final_scene(void);
-
-static uint32 title_result = 4294967295;
 
 static const uint32 room_animations_enabled = 1;
 
@@ -86,6 +85,12 @@ static sint32 run_title_loop(void)
             if (result != -1)
             {
                 restore_movie_scene();
+                if (result == 1)
+                {
+                    restore_interface_textures();
+                    if (!load_game())
+                        continue;
+                }
                 return result;
             }
             if (play_movie(23, 0) != 2)
@@ -108,9 +113,6 @@ static void run_game(void)
     clear_framebuffers();
     FntLoad(960, 256);
     allocate_model_files();
-    while (!CdInit())
-    {
-    }
     setup_reverb();
     init_sound();
     ResetCallback();
@@ -118,28 +120,31 @@ static void run_game(void)
     ResetCallback();
     VSyncCallback(tick_audio_vsync);
     progress.sound_bank = 4;
-    load_resource_file("Tim\\Ealogo.tim", (uint8 *)resource_staging, sizeof(resource_staging), RES_NAMED);
+    load_resource_file("Tim\\Ealogo.tim", (uint8 *)resource_staging, sizeof(resource_staging));
     rectangle.x = 0;
     rectangle.y = 0;
     rectangle.w = 320;
     rectangle.h = 240;
     LoadImagePSX(&rectangle, resource_staging + 5);
-    VSync(0);
+    hd_logo();
+    present_modal_frame(1);
     DrawSync(0);
     SetDispMask(1);
     for (frame = 0; frame < 180; ++frame)
     {
-        VSync(0);
+        present_modal_frame(1);
         if (PadRead(0) & (PADRdown | PADstart))
             break;
     }
+    hd_begin_ui();
+    hd_finish_scene();
     if (game.debug_mode)
         show_debug_banner();
     else
     {
         play_intro_movie();
         DrawSync(0);
-        VSync(0);
+        present_modal_frame(1);
     }
     gs_set_subdivision_controls(0xAF0, 0x38, 0x38);
     load_font_textures();
@@ -147,12 +152,9 @@ static void run_game(void)
     reset_game_state();
     init_model_banks();
     enable_loading_sprite();
-    index_room_files();
-    if (media_enabled)
-        index_xa_files();
     floor_audio = 4;
     load_sound_bank(0);
-    clear_res_callback();
+    disable_loading_sprite();
     init_views();
     set_default_lighting();
     SetDumpFnt(FntOpen(-144, -104, 320, 200, 0, 512));
@@ -166,17 +168,9 @@ static void run_game(void)
         reset_game_state();
         progress.model_code = 0;
         progress.model_y_offset = 0;
-        for (;;)
-        {
-            title_result = 0xFFFFFFFF;
-            result = run_title_loop();
-            title_result = result;
-            if (result != 1)
-                break;
-            restore_interface_textures();
-            if (load_game() == result)
-                goto run_scene;
-        }
+        result = run_title_loop();
+        if (result == 1)
+            goto run_scene;
         if (game.debug_mode)
         {
             init_views();
@@ -186,7 +180,7 @@ static void run_game(void)
             restore_model_banks();
             if (!select_floor_audio(4))
                 load_base_animations();
-            clear_res_callback();
+            disable_loading_sprite();
             reset_actor_actions();
             frame_clock.saved_ticks = 0;
             do
@@ -206,7 +200,7 @@ static void run_game(void)
             restore_model_banks();
             if (!select_floor_audio(4))
                 load_base_animations();
-            clear_res_callback();
+            disable_loading_sprite();
             game.suppress_music_frame = 1;
             change_room(scripts.current, 1, 1);
             game.suppress_music_frame = 0;
@@ -214,7 +208,7 @@ static void run_game(void)
             frame_clock.saved_ticks = 0;
         }
     run_scene:
-        frame_clock.start_tick = VSync(-1);
+        frame_clock.start_tick = (uint32)xport_frame();
         init_frame_clock();
         while (!game.exit_code && !game.ending)
         {
@@ -239,13 +233,6 @@ static void run_game(void)
 
 void xport_main(void)
 {
-    if (!mount_resource_source())
-    {
-#ifndef NDEBUG
-        fprintf(stderr, "OBL: Cannot mount extracted resources from DATA\n");
-#endif
-        abort();
-    }
     if (!bind_krom_font())
     {
 #ifndef NDEBUG
@@ -253,6 +240,7 @@ void xport_main(void)
 #endif
         abort();
     }
+    psx_native_set_vblank_present(0);
     bind_sequence_runtime();
     run_game();
 }
@@ -262,10 +250,7 @@ void draw_script_frame(void)
     FUNCTION_MARKER(0x80012C60, "SLUS_004.64");
     handle_pause();
     update_paired_effects();
-    if (frame_clock.single_step)
-        advance_script_frame(1);
-    else
-        advance_script_frame(frame_clock.steps);
+    advance_script_frame(1);
     draw_scene();
     advance_camera_shake();
 }
@@ -274,10 +259,7 @@ void draw_unpaused_frame(void)
 {
     FUNCTION_MARKER(0x80012CC4, "SLUS_004.64");
     update_paired_effects();
-    if (frame_clock.single_step == 0)
-        advance_scene(frame_clock.steps);
-    else
-        advance_scene(1);
+    advance_scene(1);
     draw_scene();
     advance_camera_shake();
 }
@@ -547,10 +529,7 @@ void update_scene_frame(void)
     FUNCTION_MARKER(0x80012BFC, "SLUS_004.64");
     handle_pause();
     update_paired_effects();
-    if (frame_clock.single_step)
-        advance_scene(1);
-    else
-        advance_scene(frame_clock.steps);
+    advance_scene(1);
     draw_scene();
     advance_camera_shake();
 }

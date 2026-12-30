@@ -997,7 +997,7 @@ void run_room_script(uint32 object, uint32 mode)
                 get_action_event(values[0], operands[1], operands[2], operands[3], operands[4]);
                 break;
             case 0x31:
-                set_res_callback(0);
+                disable_loading_sprite();
                 values[0] = *operands[0];
                 values[1] = *operands[1];
                 load_actor_model(values[0], values[1]);
@@ -1156,7 +1156,7 @@ void run_room_script(uint32 object, uint32 mode)
                 {
                     do
                     {
-                        VSync(0);
+                        present_modal_frame(1);
                         values[0] = *operands[0];
                         ++counter;
                     } while ((sint32)counter < (sint32)values[0]);

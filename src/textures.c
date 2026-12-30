@@ -1,7 +1,8 @@
 #include "functions.h"
+#include "hd.h"
 #include "psx_gpu.h"
 
-static uint32 draw_loading_spr(void);
+static sint32 loading_enabled;
 
 static GsSPRITE loading_sprite;
 GsSPRITE interface_sprites[20];
@@ -22,26 +23,36 @@ uint32 slice_sprite(const GsSPRITE *source, GsSPRITE *target, uint32 u, uint32 v
 void enable_loading_sprite(void)
 {
     FUNCTION_MARKER(0x80016250, "SLUS_004.64");
-    set_res_callback(draw_loading_spr);
+    loading_enabled = 1;
     loading_sprite.attribute &= 0xF7FFFFFF;
 }
 
-static uint32 draw_loading_spr(void)
+void disable_loading_sprite(void)
+{
+    loading_enabled = 0;
+}
+
+void draw_loading_spr(void)
 {
     uint32 active;
     FUNCTION_MARKER(0x80015FF8, "SLUS_004.64");
+    if (!loading_enabled)
+        return;
     loading_sprite.rotate = (uint32)loading_sprite.rotate + 512;
     active = GsGetActiveBuff();
     scene_buffer = active;
     set_packet_buffer(frame_packets[active]);
     GsClearOtNative(0, 0, &scene_ot[scene_buffer]);
-    GsSortSpriteNative(&loading_sprite, &scene_ot[scene_buffer], 0);
+    hd_begin_ui();
+    hd_sprite(&loading_sprite, &scene_ot[scene_buffer], 0);
     DrawSync(0);
     ResetGraph(1);
     GsSwapDispBuff();
     GsSortClearNative(0, 0, 0, scene_ot[scene_buffer].tag);
     submit_table(&scene_ot[scene_buffer]);
-    return 1;
+    gs_publish_display_buffer();
+    hd_finish_scene();
+    present_modal_frame(1);
 }
 
 uint32 draw_countdown(void)
@@ -69,7 +80,7 @@ uint32 draw_countdown(void)
         sprite = &interface_sprites[digits[index] + 6];
         sprite->x = (sint16)(13 * index + 100);
         sprite->y = 88;
-        GsSortSpriteNative(sprite, &scene_ot[scene_buffer], 0);
+        hd_sprite(sprite, &scene_ot[scene_buffer], 0);
     }
     return 0;
 }
@@ -105,7 +116,7 @@ uint32 upload_tim(uint32 index, const uint8 *tim, uint32 bytes)
     uint32 result;
     sint32 x, y;
     FUNCTION_MARKER(0x8001A598, "SLUS_004.64");
-    VSync(2);
+    psx_native_poll_events();
     DrawSync(0);
     SetDispMask(1);
     if (bytes < 8 || !gpu_decode_tim_body(tim + 4, bytes - 4, &image))
@@ -146,7 +157,7 @@ uint32 load_font_textures(void)
     uint32 column;
     uint32 bytes;
     FUNCTION_MARKER(0x80016120, "SLUS_004.64");
-    bytes = load_resource_file("Tim\\Messfnt.tim", (uint8 *)resource_staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file("Tim\\Messfnt.tim", (uint8 *)resource_staging, sizeof(resource_staging));
     upload_tim(19, (const uint8 *)resource_staging, bytes);
     for (row = 0; row < 10; ++row)
     {
@@ -155,7 +166,7 @@ uint32 load_font_textures(void)
             slice_sprite(&interface_sprites[19], &font_sprites[16 * row + column], 8 * column, 16 * row, 8, 16);
         }
     }
-    bytes = load_resource_file("Tim\\Sysfnt.tim", (uint8 *)resource_staging, sizeof(resource_staging), RES_NAMED);
+    bytes = load_resource_file("Tim\\Sysfnt.tim", (uint8 *)resource_staging, sizeof(resource_staging));
     upload_tim(5, (const uint8 *)resource_staging, bytes);
     slice_sprite(&interface_sprites[5], &loading_sprite, 20, 20, 44, 44);
     loading_sprite.rotate = 0;
@@ -173,7 +184,7 @@ static uint32 load_interface_textures(uint32 mode)
     GsSPRITE *descriptor;
     FUNCTION_MARKER(0x8001A858, "SLUS_004.64");
     snprintf(path, sizeof(path), "Tim\\tim_b%03u.all", mode);
-    result = load_resource_file(path, (uint8 *)resource_staging, sizeof(resource_staging), RES_NAMED);
+    result = load_resource_file(path, (uint8 *)resource_staging, sizeof(resource_staging));
     if (result == 0)
     {
         resource_load_error("All Tim File Load Error");

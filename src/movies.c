@@ -1,4 +1,5 @@
 #include "functions.h"
+#include "hd.h"
 
 typedef struct MOVIE_CLIP
 {
@@ -83,11 +84,6 @@ static sint32 present_movie(const MOVIE_CLIP *clip, uint32 mode)
     presentation.context = &input;
     presentation.tick = movie_input_tick;
     result = xport_fmv_play_presented(clip->path, clip->frames, 0, &presentation);
-#ifndef AP_WEB
-    // native STR playback unmounts the temporary CD source on exit
-    if (!mount_resource_source())
-        abort();
-#endif
     if (input.interrupted)
         result = 2;
     define_display_buffers(0, 0, 0, 240);
@@ -98,33 +94,28 @@ static sint32 present_movie(const MOVIE_CLIP *clip, uint32 mode)
 
 sint32 play_movie(sint32 movie, uint32 mode)
 {
-    PSX_RECT rectangle;
+    PSX_RECT rectangle = {0, 0, 480, 480};
     sint32 result;
     FUNCTION_MARKER(0x80020E78, "SLUS_004.64");
+    XASSERT((uint32)movie < sizeof(movies) / sizeof(movies[0]));
+    // discard snapshots before the movie reuses their texture pages
+    hd_begin_ui();
+    hd_finish_scene();
     DrawSync(0);
-    VSync(2);
     ResetGraph(0);
-    clear_framebuffers();
+    ClearImage(&rectangle, 0, 0, 0);
+    DrawSync(0);
+    gs_publish_display_buffer();
+    present_modal_frame(2);
     setup_reverb();
     PadInit(0);
-    XASSERT((uint32)movie < sizeof(movies) / sizeof(movies[0]));
     SetDispMask(0);
-    VSync(0);
-    rectangle.x = 0;
-    rectangle.y = 0;
-    rectangle.w = 480;
-    rectangle.h = 480;
-    ClearImage(&rectangle, 0, 0, 0);
     result = present_movie(&movies[movie], mode);
-    VSync(0);
-    rectangle.x = 0;
-    rectangle.y = 0;
-    rectangle.w = 480;
-    rectangle.h = 480;
+    // restore both display pages before the first post-movie presentation
     ClearImage(&rectangle, 0, 0, 0);
     DrawSync(0);
-    VSync(0);
     GsSwapDispBuff();
+    present_modal_frame(1);
     return result;
 }
 
@@ -156,7 +147,7 @@ void play_scene_movie(sint32 movie)
     restore_interface_textures();
     load_base_animations();
     reload_room_textures();
-    clear_res_callback();
+    disable_loading_sprite();
     reset_actor_actions();
     set_actor_floor(script_save.info[INFO_ACTOR], world.current_floor);
     set_actor_display_height(script_save.info[INFO_ACTOR], world.current_floor);
@@ -184,7 +175,7 @@ void play_scene_movies(sint32 first_movie, sint32 second_movie)
     restore_interface_textures();
     load_base_animations();
     reload_room_textures();
-    clear_res_callback();
+    disable_loading_sprite();
     reset_actor_actions();
     set_actor_floor(script_save.info[INFO_ACTOR], world.current_floor);
     set_actor_display_height(script_save.info[INFO_ACTOR], world.current_floor);
@@ -203,7 +194,7 @@ void play_transition_movies(sint32 first_movie, sint32 second_movie, uint32 obje
     restore_movie_display();
     restore_interface_textures();
     load_base_animations();
-    clear_res_callback();
+    disable_loading_sprite();
     model_effects[0].active = 0xFFFFFFFF;
     change_room(resource, object, room_transition);
     mark_room_visited(object);

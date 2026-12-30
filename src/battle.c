@@ -845,7 +845,7 @@ void start_battle(uint32 mode)
     battle.mode = mode;
     interrupted_track = previous;
     stop_xa_track();
-    VSync(2);
+    psx_native_poll_events();
     DrawSync(0);
     ResetGraph(1);
     object = script_save.info[INFO_ACTOR];

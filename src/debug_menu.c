@@ -302,7 +302,7 @@ static uint32 choose_debug_value(uint32 menu_index)
         }
         FntFlush(-1);
         DrawSync(0);
-        VSync(0);
+        present_modal_frame(1);
         GsSwapDispBuff();
     }
 }
@@ -401,7 +401,7 @@ static uint32 *choose_debug_command(uint32 *result, uint32 mode)
         }
         FntFlush(-1);
         DrawSync(0);
-        VSync(0);
+        present_modal_frame(1);
         GsSwapDispBuff();
     }
 }
